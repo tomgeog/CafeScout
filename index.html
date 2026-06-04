@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Café Scout">
+<title>Café Scout</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --brown: #4A2C17;
+    --brown-mid: #7B4A2D;
+    --brown-light: #C8956A;
+    --cream: #FAF6F0;
+    --cream-dark: #F0E8DC;
+    --cream-border: #DDD0C0;
+    --text: #2C1810;
+    --text-mid: #6B4C3B;
+    --text-light: #9E7A68;
+    --white: #FFFFFF;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  body {
+    font-family: -apple-system, 'Helvetica Neue', sans-serif;
+    background: var(--cream);
+    color: var(--text);
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .header {
+    background: var(--brown);
+    color: var(--cream);
+    padding: 14px 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding-top: max(14px, env(safe-area-inset-top));
+  }
+  .header-title { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+  .header-subtitle { font-size: 12px; opacity: 0.65; margin-top: 1px; }
+  .nav {
+    display: flex;
+    background: var(--brown);
+    border-top: 1px solid rgba(255,255,255,0.1);
+    flex-shrink: 0;
+  }
+  .nav-btn {
+    flex: 1; background: none; border: none;
+    color: rgba(255,255,255,0.5);
+    padding: 10px 0 12px;
+    font-size: 11px; font-weight: 500; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: color 0.15s;
+  }
+  .nav-btn.active { color: var(--cream-dark); }
+  .nav-icon { font-size: 20px; line-height: 1; }
+  .screen { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  /* MAP */
+  .map-wrap { flex: 1; position: relative; overflow: hidden; }
+  #map { width: 100%; height: 100%; }
+  .locate-btn {
+    position: absolute; z-index: 999; top: 12px; right: 12px;
+    background: var(--white); border: none;
+    width: 42px; height: 42px; border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .search-btn {
+    position: absolute; z-index: 999; top: 12px; left: 12px;
+    background: var(--white); border: none; height: 42px;
+    padding: 0 16px; border-radius: 21px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+    font-size: 14px; font-weight: 500; color: var(--brown);
+    cursor: pointer; display: flex; align-items: center; gap: 6px;
+  }
+  .map-overlay {
+    position: absolute; z-index: 1000;
+    bottom: 0; left: 0; right: 0;
+    background: var(--white);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
+    max-height: 55vh; overflow-y: auto;
+    transition: transform 0.3s ease;
+  }
+  .map-overlay.hidden { transform: translateY(100%); }
+  .overlay-handle {
+    width: 36px; height: 4px; background: var(--cream-border);
+    border-radius: 2px; margin: 10px auto 6px;
+  }
+  .overlay-title {
+    padding: 0 16px 12px; font-size: 13px; color: var(--text-light);
+    font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .biz-list { padding: 0 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .biz-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; background: var(--cream);
+    border: 1px solid var(--cream-border); border-radius: var(--radius-sm);
+    cursor: pointer; transition: background 0.1s;
+  }
+  .biz-item:active { background: var(--cream-dark); }
+  .biz-item.recorded { border-color: var(--brown-light); background: #FDF5EE; }
+  .biz-icon {
+    width: 38px; height: 38px; background: var(--cream-dark);
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .biz-name { font-size: 15px; font-weight: 600; color: var(--text); }
+  .biz-addr { font-size: 12px; color: var(--text-light); margin-top: 2px; }
+  .biz-badge {
+    margin-left: auto; font-size: 11px;
+    background: var(--brown); color: var(--cream);
+    padding: 3px 8px; border-radius: 10px; flex-shrink: 0;
+  }
+  .loading-overlay {
+    position: absolute; inset: 0;
+    background: rgba(250,246,240,0.85); z-index: 1001;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px;
+    font-size: 14px; color: var(--text-mid);
+  }
+  .spinner {
+    width: 30px; height: 30px;
+    border: 3px solid var(--cream-border); border-top-color: var(--brown);
+    border-radius: 50%; animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .no-results { padding: 20px 16px; text-align: center; color: var(--text-light); font-size: 14px; }
+
+  /* FORM */
+  .form-header {
+    background: var(--white); border-bottom: 1px solid var(--cream-border);
+    padding: 16px; flex-shrink: 0;
+  }
+  .form-biz-name { font-size: 18px; font-weight: 700; color: var(--text); }
+  .form-biz-addr { font-size: 13px; color: var(--text-light); margin-top: 3px; }
+  .form-body { padding: 16px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; flex: 1; }
+  .form-section {
+    background: var(--white); border-radius: var(--radius);
+    border: 1px solid var(--cream-border); overflow: hidden;
+  }
+  .form-section-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.6px; color: var(--text-light);
+    padding: 12px 16px 8px; border-bottom: 1px solid var(--cream-border);
+  }
+  .form-row {
+    display: flex; align-items: center; padding: 13px 16px;
+    border-bottom: 1px solid var(--cream-border); gap: 12px;
+  }
+  .form-row:last-child { border-bottom: none; }
+  .form-label { font-size: 15px; color: var(--text); flex: 1; }
+  .form-label small { display: block; font-size: 12px; color: var(--text-light); margin-top: 2px; }
+
+  /* Price display */
+  .price-display {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .price-symbol { font-size: 15px; color: var(--text-light); }
+  .price-value {
+    font-size: 22px; font-weight: 600; color: var(--brown);
+    min-width: 52px; text-align: right; letter-spacing: -0.5px;
+  }
+  .price-value.empty { color: var(--cream-border); }
+  .price-input-hidden {
+    position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0;
+  }
+  .price-tap-area {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--cream); border: 1px solid var(--cream-border);
+    border-radius: var(--radius-sm); padding: 8px 12px; cursor: pointer;
+    min-width: 100px; justify-content: flex-end;
+  }
+  .price-tap-area.focused { border-color: var(--brown-light); outline: 2px solid var(--brown-light); outline-offset: -1px; }
+
+  /* Toggle */
+  .toggle { position: relative; width: 50px; height: 28px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-slider {
+    position: absolute; inset: 0; background: var(--cream-border);
+    border-radius: 14px; transition: background 0.2s; cursor: pointer;
+  }
+  .toggle-slider:before {
+    content: ''; position: absolute;
+    width: 22px; height: 22px; left: 3px; top: 3px;
+    background: var(--white); border-radius: 50%;
+    transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .toggle input:checked + .toggle-slider { background: var(--brown); }
+  .toggle input:checked + .toggle-slider:before { transform: translateX(22px); }
+
+  /* Select */
+  .form-select {
+    background: var(--cream); border: 1px solid var(--cream-border);
+    border-radius: var(--radius-sm); padding: 8px 12px;
+    font-size: 15px; color: var(--text); width: 100%;
+    font-family: inherit; appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239E7A68' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 12px center;
+    padding-right: 32px;
+  }
+  .form-select:focus { outline: 2px solid var(--brown-light); border-color: transparent; }
+  .select-row { flex-direction: column; align-items: flex-start; gap: 8px; }
+
+  .notes-input {
+    width: 100%; padding: 12px 16px; border: none;
+    font-size: 15px; font-family: inherit; color: var(--text);
+    background: transparent; resize: none; min-height: 80px;
+  }
+  .notes-input:focus { outline: none; }
+  .notes-input::placeholder { color: var(--text-light); }
+
+  .save-btn {
+    background: var(--brown); color: var(--cream); border: none;
+    width: 100%; padding: 16px; border-radius: var(--radius);
+    font-size: 16px; font-weight: 600; cursor: pointer;
+    transition: background 0.15s; font-family: inherit;
+    margin-bottom: env(safe-area-inset-bottom, 16px);
+  }
+  .save-btn:active { background: var(--brown-mid); }
+
+  /* RECORDS */
+  .records-header {
+    background: var(--white); border-bottom: 1px solid var(--cream-border);
+    padding: 14px 16px; display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .records-count { font-size: 13px; color: var(--text-light); }
+  .export-btn {
+    background: var(--cream); border: 1px solid var(--cream-border); color: var(--brown);
+    padding: 7px 14px; border-radius: 20px; font-size: 13px; font-weight: 500;
+    cursor: pointer; font-family: inherit;
+  }
+  .records-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .record-card {
+    background: var(--white); border: 1px solid var(--cream-border);
+    border-radius: var(--radius); padding: 14px 16px;
+  }
+  .record-name { font-size: 16px; font-weight: 600; }
+  .record-addr { font-size: 12px; color: var(--text-light); margin-top: 2px; margin-bottom: 10px; }
+  .record-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .record-field { background: var(--cream); border-radius: var(--radius-sm); padding: 8px 10px; }
+  .record-field-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-light); font-weight: 600; }
+  .record-field-val { font-size: 14px; font-weight: 500; color: var(--text); margin-top: 2px; }
+  .record-notes { font-size: 13px; color: var(--text-mid); margin-top: 10px; font-style: italic; }
+  .record-date { font-size: 11px; color: var(--text-light); margin-top: 8px; }
+  .delete-btn {
+    float: right; background: none; border: none; color: var(--text-light);
+    font-size: 18px; cursor: pointer; padding: 0 0 0 8px; line-height: 1;
+  }
+  .empty-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: var(--text-light); gap: 8px; padding: 32px;
+  }
+  .empty-icon { font-size: 48px; }
+  .empty-text { font-size: 15px; text-align: center; }
+
+  .toast {
+    position: fixed; bottom: 80px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--cream);
+    padding: 10px 20px; border-radius: 20px;
+    font-size: 14px; font-weight: 500; z-index: 9999;
+    opacity: 0; transition: opacity 0.2s, transform 0.2s; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">☕ Café Scout</div>
+    <div class="header-subtitle">Barcelona coffee explorer</div>
+  </div>
+</div>
+
+<div class="nav">
+  <button class="nav-btn active" onclick="showScreen('map')" id="nav-map">
+    <span class="nav-icon">🗺️</span>Map
+  </button>
+  <button class="nav-btn" onclick="showScreen('records')" id="nav-records">
+    <span class="nav-icon">📋</span>Records
+  </button>
+</div>
+
+<!-- MAP SCREEN -->
+<div class="screen active" id="screen-map">
+  <div class="map-wrap">
+    <div id="map"></div>
+    <button class="locate-btn" onclick="locateMe()" title="My location">📍</button>
+    <button class="search-btn" onclick="searchNearby()">🔍 Find cafés nearby</button>
+    <div id="loading" class="loading-overlay" style="display:none">
+      <div class="spinner"></div>
+      <span id="loading-msg">Locating you…</span>
+    </div>
+  </div>
+  <div class="map-overlay hidden" id="biz-overlay">
+    <div class="overlay-handle"></div>
+    <div class="overlay-title">Nearby cafés & bars</div>
+    <div class="biz-list" id="biz-list"></div>
+  </div>
+</div>
+
+<!-- FORM SCREEN -->
+<div class="screen" id="screen-form">
+  <div class="form-header">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between">
+      <div>
+        <div class="form-biz-name" id="form-name">—</div>
+        <div class="form-biz-addr" id="form-addr">—</div>
+      </div>
+      <button onclick="showScreen('map')" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-light);padding:0 0 0 8px">✕</button>
+    </div>
+  </div>
+
+  <div class="form-body">
+
+    <div class="form-section">
+      <div class="form-section-title">Data</div>
+
+      <!-- Cortado price -->
+      <div class="form-row">
+        <div class="form-label">Cortado<small>Type digits e.g. 150 → €1.50</small></div>
+        <div class="price-tap-area" id="price-tap" onclick="focusPrice()">
+          <span class="price-symbol">€</span>
+          <span class="price-value empty" id="price-display">—</span>
+        </div>
+        <input class="price-input-hidden" type="tel" id="f-price" inputmode="numeric"
+               oninput="handlePriceInput(this.value)"
+               onfocus="document.getElementById('price-tap').classList.add('focused')"
+               onblur="document.getElementById('price-tap').classList.remove('focused')">
+      </div>
+
+      <!-- Decaf -->
+      <div class="form-row">
+        <div class="form-label">Decaf available</div>
+        <label class="toggle"><input type="checkbox" id="f-decaf"><span class="toggle-slider"></span></label>
+      </div>
+
+      <!-- Business type -->
+      <div class="form-row select-row">
+        <div class="form-label">Business type</div>
+        <select class="form-select" id="f-btype">
+          <option value="">— select type —</option>
+          <option value="specialty">Specialty coffee shop</option>
+          <option value="cafeteria">Cafeteria / breakfast bar</option>
+          <option value="bar">Bar / Bodega</option>
+          <option value="pastisseria">Pastisseria / Bakery café</option>
+          <option value="restaurant">Restaurant</option>
+        </select>
+      </div>
+
+    </div>
+
+    <!-- Notes -->
+    <div class="form-section">
+      <div class="form-section-title">Notes</div>
+      <textarea class="notes-input" id="f-notes" placeholder="Anything worth noting…" rows="3"></textarea>
+    </div>
+
+    <button class="save-btn" onclick="saveRecord()">Save café</button>
+  </div>
+</div>
+
+<!-- RECORDS SCREEN -->
+<div class="screen" id="screen-records">
+  <div class="records-header">
+    <span class="records-count" id="records-count">0 cafés recorded</span>
+    <button class="export-btn" onclick="exportCSV()">Export CSV</button>
+  </div>
+  <div id="records-container" style="flex:1;overflow-y:auto"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let map, userMarker, userLat, userLng;
+let currentBiz = null;
+let bizMarkers = [];
+const DB_KEY = 'cafescout_records';
+
+function loadRecords() {
+  try { return JSON.parse(localStorage.getItem(DB_KEY)) || []; } catch(e) { return []; }
+}
+function saveRecords(r) { localStorage.setItem(DB_KEY, JSON.stringify(r)); }
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  const nb = document.getElementById('nav-' + name);
+  if (nb) nb.classList.add('active');
+  if (name === 'records') renderRecords();
+  if (name === 'map') setTimeout(() => map && map.invalidateSize(), 100);
+}
+
+/* ---- Price input ---- */
+function focusPrice() {
+  const inp = document.getElementById('f-price');
+  inp.focus();
+}
+
+function handlePriceInput(raw) {
+  // Strip non-digits
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  document.getElementById('f-price').value = digits;
+  const disp = document.getElementById('price-display');
+  if (!digits) {
+    disp.textContent = '—';
+    disp.classList.add('empty');
+  } else {
+    const cents = parseInt(digits, 10);
+    const euros = (cents / 100).toFixed(2);
+    disp.textContent = euros.replace('.', ',');
+    disp.classList.remove('empty');
+  }
+}
+
+function getPriceCents() {
+  const digits = document.getElementById('f-price').value.replace(/\D/g, '');
+  return digits ? parseInt(digits, 10) : null;
+}
+
+function setPriceFromCents(cents) {
+  if (cents == null) {
+    document.getElementById('f-price').value = '';
+    document.getElementById('price-display').textContent = '—';
+    document.getElementById('price-display').classList.add('empty');
+  } else {
+    document.getElementById('f-price').value = String(cents);
+    const euros = (cents / 100).toFixed(2);
+    document.getElementById('price-display').textContent = euros.replace('.', ',');
+    document.getElementById('price-display').classList.remove('empty');
+  }
+}
+
+/* ---- Map ---- */
+function initMap() {
+  map = L.map('map', { zoomControl: false }).setView([41.3851, 2.1734], 15);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap', maxZoom: 19
+  }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+}
+
+function setLoading(show, msg) {
+  const el = document.getElementById('loading');
+  el.style.display = show ? 'flex' : 'none';
+  if (msg) document.getElementById('loading-msg').textContent = msg;
+}
+
+function locateMe() {
+  setLoading(true, 'Locating you…');
+  navigator.geolocation.getCurrentPosition(pos => {
+    userLat = pos.coords.latitude;
+    userLng = pos.coords.longitude;
+    map.setView([userLat, userLng], 18);
+    if (userMarker) userMarker.remove();
+    const icon = L.divIcon({
+      html: '<div style="width:16px;height:16px;background:#4A2C17;border:3px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>',
+      iconSize: [16,16], iconAnchor: [8,8], className: ''
+    });
+    userMarker = L.marker([userLat, userLng], { icon }).addTo(map);
+    setLoading(false);
+  }, () => {
+    setLoading(false);
+    toast('Could not get location. Check permissions.');
+  }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+async function searchNearby() {
+  if (!userLat) { toast('Tap 📍 first to get your location'); return; }
+  setLoading(true, 'Searching OSM…');
+  bizMarkers.forEach(m => m.remove());
+  bizMarkers = [];
+
+  const query = `
+    [out:json][timeout:15];
+    (
+      node["amenity"="cafe"](around:50,${userLat},${userLng});
+      node["amenity"="bar"](around:50,${userLat},${userLng});
+      node["amenity"="restaurant"](around:50,${userLat},${userLng});
+      node["shop"="coffee"](around:50,${userLat},${userLng});
+    );
+    out body;
+  `;
+
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
+    const data = await res.json();
+    setLoading(false);
+    renderBizList(data.elements || []);
+  } catch(e) {
+    setLoading(false);
+    toast('Error fetching OSM data. Try again.');
+  }
+}
+
+function buildAddress(tags) {
+  const parts = [];
+  if (tags['addr:street']) {
+    let s = tags['addr:street'];
+    if (tags['addr:housenumber']) s += ' ' + tags['addr:housenumber'];
+    parts.push(s);
+  }
+  if (tags['addr:city']) parts.push(tags['addr:city']);
+  return parts.join(', ') || 'Address not in OSM';
+}
+
+function renderBizList(elements) {
+  const records = loadRecords();
+  const overlay = document.getElementById('biz-overlay');
+  const list = document.getElementById('biz-list');
+
+  if (!elements.length) {
+    list.innerHTML = '<div class="no-results">No cafés found within 50m.<br>Try moving closer or searching again.</div>';
+    overlay.classList.remove('hidden');
+    return;
+  }
+
+  const cafeIcon = L.divIcon({
+    html: '<div style="width:28px;height:28px;background:#7B4A2D;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 5px rgba(0,0,0,0.3)">☕</div>',
+    iconSize: [28,28], iconAnchor: [14,14], className: ''
+  });
+
+  list.innerHTML = '';
+  elements.forEach(el => {
+    const tags = el.tags || {};
+    const name = tags.name || tags['name:en'] || 'Unnamed place';
+    const addr = buildAddress(tags);
+    const amenity = tags.amenity || tags.shop || '';
+    const emoji = amenity === 'cafe' || amenity === 'coffee' ? '☕' : amenity === 'bar' ? '🍺' : '🍽️';
+    const alreadyRecorded = records.some(r => r.osmId === el.id);
+
+    if (el.lat && el.lon) {
+      const m = L.marker([el.lat, el.lon], { icon: cafeIcon }).addTo(map)
+        .bindPopup(`<b>${name}</b><br><small>${addr}</small>`);
+      m.on('click', () => selectBiz({ id: el.id, name, addr, lat: el.lat, lng: el.lon }));
+      bizMarkers.push(m);
+    }
+
+    const item = document.createElement('div');
+    item.className = 'biz-item' + (alreadyRecorded ? ' recorded' : '');
+    item.innerHTML = `
+      <div class="biz-icon">${emoji}</div>
+      <div style="flex:1;min-width:0">
+        <div class="biz-name">${name}</div>
+        <div class="biz-addr">${addr}</div>
+      </div>
+      ${alreadyRecorded ? '<span class="biz-badge">Recorded</span>' : ''}
+    `;
+    item.onclick = () => selectBiz({ id: el.id, name, addr, lat: el.lat || userLat, lng: el.lon || userLng });
+    list.appendChild(item);
+  });
+
+  overlay.classList.remove('hidden');
+}
+
+function selectBiz(biz) {
+  currentBiz = biz;
+  document.getElementById('form-name').textContent = biz.name;
+  document.getElementById('form-addr').textContent = biz.addr;
+  // Reset
+  setPriceFromCents(null);
+  document.getElementById('f-decaf').checked = false;
+  document.getElementById('f-btype').value = '';
+  document.getElementById('f-notes').value = '';
+  // Pre-fill if existing
+  const existing = loadRecords().find(r => r.osmId === biz.id);
+  if (existing) {
+    setPriceFromCents(existing.priceCents ?? null);
+    document.getElementById('f-decaf').checked = existing.decaf || false;
+    document.getElementById('f-btype').value = existing.btype || '';
+    document.getElementById('f-notes').value = existing.notes || '';
+  }
+  showScreen('form');
+  document.getElementById('nav-map').classList.add('active');
+}
+
+function saveRecord() {
+  if (!currentBiz) return;
+  const records = loadRecords();
+  const idx = records.findIndex(r => r.osmId === currentBiz.id);
+  const priceCents = getPriceCents();
+  const rec = {
+    osmId: currentBiz.id,
+    name: currentBiz.name,
+    address: currentBiz.addr,
+    lat: currentBiz.lat,
+    lng: currentBiz.lng,
+    priceCents,
+    priceDisplay: priceCents != null ? '€' + (priceCents / 100).toFixed(2).replace('.', ',') : null,
+    decaf: document.getElementById('f-decaf').checked,
+    btype: document.getElementById('f-btype').value,
+    notes: document.getElementById('f-notes').value.trim(),
+    savedAt: new Date().toISOString()
+  };
+  if (idx >= 0) records[idx] = rec; else records.push(rec);
+  saveRecords(records);
+  toast(idx >= 0 ? 'Record updated ✓' : 'Café saved ✓');
+  showScreen('map');
+}
+
+/* ---- Records ---- */
+const BTYPE_LABELS = {
+  specialty: 'Specialty coffee',
+  cafeteria: 'Cafeteria / breakfast bar',
+  bar: 'Bar / Bodega',
+  pastisseria: 'Pastisseria / Bakery café',
+  restaurant: 'Restaurant'
+};
+
+function renderRecords() {
+  const records = loadRecords();
+  const container = document.getElementById('records-container');
+  document.getElementById('records-count').textContent = `${records.length} café${records.length !== 1 ? 's' : ''} recorded`;
+
+  if (!records.length) {
+    container.innerHTML = '<div class="empty-state"><div class="empty-icon">☕</div><div class="empty-text">No cafés recorded yet.<br>Use the Map tab to find and log cafés.</div></div>';
+    return;
+  }
+
+  const sorted = [...records].sort((a,b) => new Date(b.savedAt) - new Date(a.savedAt));
+  container.innerHTML = '<div class="records-list">' + sorted.map(r => {
+    return `<div class="record-card">
+      <button class="delete-btn" onclick="deleteRecord('${r.osmId}')" title="Delete">✕</button>
+      <div class="record-name">${r.name}</div>
+      <div class="record-addr">${r.address}</div>
+      <div class="record-grid">
+        <div class="record-field">
+          <div class="record-field-label">Cortado</div>
+          <div class="record-field-val">${r.priceDisplay || '—'}</div>
+        </div>
+        <div class="record-field">
+          <div class="record-field-label">Decaf</div>
+          <div class="record-field-val">${r.decaf ? '✓ Yes' : 'No'}</div>
+        </div>
+        <div class="record-field" style="grid-column:1/-1">
+          <div class="record-field-label">Business type</div>
+          <div class="record-field-val">${BTYPE_LABELS[r.btype] || '—'}</div>
+        </div>
+      </div>
+      ${r.notes ? `<div class="record-notes">"${r.notes}"</div>` : ''}
+      <div class="record-date">${new Date(r.savedAt).toLocaleDateString('en-GB', {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}</div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+function deleteRecord(osmId) {
+  if (!confirm('Delete this record?')) return;
+  saveRecords(loadRecords().filter(r => String(r.osmId) !== String(osmId)));
+  renderRecords();
+}
+
+function exportCSV() {
+  const records = loadRecords();
+  if (!records.length) { toast('No records to export'); return; }
+  const headers = ['Name','Address','Lat','Lng','Cortado (€)','Decaf','Business type','Notes','Date'];
+  const rows = records.map(r => [
+    r.name, r.address, r.lat||'', r.lng||'',
+    r.priceCents != null ? (r.priceCents / 100).toFixed(2) : '',
+    r.decaf ? 'Yes' : 'No',
+    BTYPE_LABELS[r.btype] || r.btype || '',
+    r.notes || '',
+    new Date(r.savedAt).toLocaleString('en-GB')
+  ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `cafescout_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  toast('CSV exported ✓');
+}
+
+function toast(msg, dur=2500) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), dur);
+}
+
+window.addEventListener('load', () => {
+  initMap();
+  locateMe();
+});
+</script>
+</body>
+</html>
