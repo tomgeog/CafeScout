@@ -315,8 +315,18 @@
   </div>
   <div class="map-overlay hidden" id="biz-overlay">
     <div class="overlay-handle"></div>
-    <div class="overlay-title">Nearby cafés & bars</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:0 16px 10px">
+      <div class="overlay-title" style="padding:0">Nearby cafés & bars</div>
+      <button onclick="document.getElementById('biz-overlay').classList.add('hidden')"
+        style="background:none;border:none;font-size:20px;color:var(--text-light);cursor:pointer;line-height:1">✕</button>
+    </div>
     <div class="biz-list" id="biz-list"></div>
+    <div style="padding:0 12px 16px">
+      <button onclick="openAddBusiness()"
+        style="width:100%;padding:13px;background:var(--cream);border:1.5px dashed var(--brown-light);border-radius:var(--radius-sm);color:var(--brown-mid);font-size:14px;font-weight:500;cursor:pointer;font-family:inherit">
+        + Add business not in OSM
+      </button>
+    </div>
   </div>
 </div>
 
@@ -384,6 +394,86 @@
     </div>
 
     <button class="save-btn" onclick="saveRecord()">Save café</button>
+  </div>
+</div>
+
+<!-- ADD BUSINESS SCREEN -->
+<div class="screen" id="screen-addbiz">
+  <div class="form-header">
+    <div style="display:flex;align-items:center;justify-content:space-between">
+      <div class="form-biz-name">Add new business</div>
+      <button onclick="showScreen('map')" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--text-light);padding:0 0 0 8px">✕</button>
+    </div>
+  </div>
+  <div class="form-body">
+
+    <div class="form-section">
+      <div class="form-section-title">Business identity</div>
+      <div class="form-row">
+        <div class="form-label">Business name</div>
+        <input class="form-input" type="text" id="nb-name" placeholder="e.g. Bar Marsella"
+          style="width:180px;text-align:right" autocomplete="off" autocorrect="off" spellcheck="false">
+      </div>
+
+      <!-- Street lookup -->
+      <div class="form-row select-row">
+        <div class="form-label">Street<small>Tap to search nearby streets</small></div>
+        <div style="width:100%;position:relative">
+          <input class="form-input" type="text" id="nb-street-input" placeholder="Type or tap to search…"
+            style="width:100%" autocomplete="off" autocorrect="off" spellcheck="false"
+            oninput="filterStreets(this.value)" onfocus="fetchNearbyStreets()">
+          <div id="nb-street-list" style="display:none;position:absolute;left:0;right:0;top:100%;background:var(--white);border:1px solid var(--cream-border);border-radius:var(--radius-sm);box-shadow:0 4px 12px rgba(0,0,0,0.1);max-height:180px;overflow-y:auto;z-index:100"></div>
+        </div>
+      </div>
+
+      <!-- House number -->
+      <div class="form-row">
+        <div class="form-label">House number</div>
+        <input class="form-input" type="text" id="nb-number" placeholder="e.g. 23"
+          style="width:100px;text-align:right" autocomplete="off" inputmode="text">
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-title">Data</div>
+      <div class="form-row">
+        <div class="form-label">Visit date</div>
+        <input class="form-input" type="date" id="nb-date" style="width:150px;text-align:right">
+      </div>
+      <div class="form-row">
+        <div class="form-label">Cortado<small>Type digits e.g. 150 → €1.50</small></div>
+        <div class="price-tap-area" id="nb-price-tap" onclick="focusPriceNb()">
+          <span class="price-symbol">€</span>
+          <span class="price-value empty" id="nb-price-display">—</span>
+        </div>
+        <input class="price-input-hidden" type="tel" id="nb-price" inputmode="numeric"
+          oninput="handlePriceInputNb(this.value)"
+          onfocus="document.getElementById('nb-price-tap').classList.add('focused')"
+          onblur="document.getElementById('nb-price-tap').classList.remove('focused')">
+      </div>
+      <div class="form-row">
+        <div class="form-label">Decaf available</div>
+        <label class="toggle"><input type="checkbox" id="nb-decaf"><span class="toggle-slider"></span></label>
+      </div>
+      <div class="form-row select-row">
+        <div class="form-label">Business type</div>
+        <select class="form-select" id="nb-btype">
+          <option value="">— select type —</option>
+          <option value="specialty">Specialty coffee shop</option>
+          <option value="cafeteria">Cafeteria / breakfast bar</option>
+          <option value="bar">Bar / Bodega</option>
+          <option value="pastisseria">Pastisseria / Bakery café</option>
+          <option value="restaurant">Restaurant</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="form-section">
+      <div class="form-section-title">Notes</div>
+      <textarea class="notes-input" id="nb-notes" placeholder="Anything worth noting…" rows="3"></textarea>
+    </div>
+
+    <button class="save-btn" onclick="saveNewBusiness()">Save new business</button>
   </div>
 </div>
 
@@ -681,7 +771,7 @@ function renderRecords() {
 
     return `<div class="record-card">
       <button class="delete-btn" onclick="deleteCafe('${osmId}')" title="Delete all visits">✕</button>
-      <div class="record-name">${cafe.name}</div>
+      <div class="record-name">${cafe.name}${cafe.visits[0].isManual ? ' <span style="font-size:10px;background:var(--cream-dark);color:var(--text-light);padding:2px 6px;border-radius:8px;font-weight:500;vertical-align:middle">manual</span>' : ''}</div>
       <div class="record-addr">${cafe.address}</div>
       <div class="record-grid" style="margin-bottom:${priceHistory ? '10px' : '0'}">
         <div class="record-field">
@@ -740,6 +830,127 @@ function toast(msg, dur=2500) {
   el.textContent = msg;
   el.classList.add('show');
   setTimeout(() => el.classList.remove('show'), dur);
+}
+
+/* ---- Add new business ---- */
+let nearbyStreets = [];
+
+function openAddBusiness() {
+  document.getElementById('nb-name').value = '';
+  document.getElementById('nb-street-input').value = '';
+  document.getElementById('nb-number').value = '';
+  document.getElementById('nb-date').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('nb-decaf').checked = false;
+  document.getElementById('nb-btype').value = '';
+  document.getElementById('nb-notes').value = '';
+  setNbPrice(null);
+  nearbyStreets = [];
+  document.getElementById('nb-street-list').style.display = 'none';
+  showScreen('addbiz');
+  document.getElementById('nav-map').classList.add('active');
+}
+
+async function fetchNearbyStreets() {
+  if (nearbyStreets.length) { showStreetList(nearbyStreets); return; }
+  if (!userLat) { toast('No GPS location yet — tap 📍 on the map first'); return; }
+  const inp = document.getElementById('nb-street-input');
+  inp.placeholder = 'Loading nearby streets…';
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=50&viewbox=${userLng-0.005},${userLat+0.005},${userLng+0.005},${userLat-0.005}&bounded=1&q=street`;
+    // Use Overpass to get actual road names near the user
+    const query = `[out:json][timeout:10];way["highway"]["name"](around:300,${userLat},${userLng});out tags;`;
+    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
+    const data = await res.json();
+    const names = [...new Set(
+      (data.elements || [])
+        .map(e => e.tags && e.tags.name)
+        .filter(Boolean)
+    )].sort();
+    nearbyStreets = names;
+    inp.placeholder = 'Type or tap to search…';
+    showStreetList(names);
+  } catch(e) {
+    inp.placeholder = 'Type street name manually';
+  }
+}
+
+function filterStreets(val) {
+  if (!val) { showStreetList(nearbyStreets); return; }
+  const filtered = nearbyStreets.filter(s => s.toLowerCase().includes(val.toLowerCase()));
+  showStreetList(filtered);
+}
+
+function showStreetList(streets) {
+  const list = document.getElementById('nb-street-list');
+  if (!streets.length) { list.style.display = 'none'; return; }
+  list.style.display = 'block';
+  list.innerHTML = streets.map(s =>
+    `<div onclick="selectStreet('${s.replace(/'/g,"\\'")}') "
+      style="padding:11px 14px;border-bottom:1px solid var(--cream-border);font-size:15px;cursor:pointer;color:var(--text)"
+      onmousedown="event.preventDefault()">${s}</div>`
+  ).join('');
+}
+
+function selectStreet(name) {
+  document.getElementById('nb-street-input').value = name;
+  document.getElementById('nb-street-list').style.display = 'none';
+  document.getElementById('nb-number').focus();
+}
+
+function focusPriceNb() { document.getElementById('nb-price').focus(); }
+
+function handlePriceInputNb(raw) {
+  const digits = raw.replace(/\D/g, '').slice(0, 4);
+  document.getElementById('nb-price').value = digits;
+  const disp = document.getElementById('nb-price-display');
+  if (!digits) { disp.textContent = '—'; disp.classList.add('empty'); }
+  else { disp.textContent = (parseInt(digits,10)/100).toFixed(2).replace('.',','); disp.classList.remove('empty'); }
+}
+
+function setNbPrice(cents) {
+  if (cents == null) {
+    document.getElementById('nb-price').value = '';
+    document.getElementById('nb-price-display').textContent = '—';
+    document.getElementById('nb-price-display').classList.add('empty');
+  } else {
+    document.getElementById('nb-price').value = String(cents);
+    document.getElementById('nb-price-display').textContent = (cents/100).toFixed(2).replace('.',',');
+    document.getElementById('nb-price-display').classList.remove('empty');
+  }
+}
+
+function getNbPriceCents() {
+  const digits = document.getElementById('nb-price').value.replace(/\D/g,'');
+  return digits ? parseInt(digits,10) : null;
+}
+
+function saveNewBusiness() {
+  const name = document.getElementById('nb-name').value.trim();
+  const street = document.getElementById('nb-street-input').value.trim();
+  const number = document.getElementById('nb-number').value.trim();
+  if (!name) { toast('Please enter a business name'); return; }
+  const address = street ? (number ? `${street} ${number}` : street) : 'Address not entered';
+  const priceCents = getNbPriceCents();
+  const rec = {
+    osmId: 'local_' + Date.now(),
+    name,
+    address,
+    lat: userLat || null,
+    lng: userLng || null,
+    visitDate: document.getElementById('nb-date').value,
+    priceCents,
+    priceDisplay: priceCents != null ? '€' + (priceCents/100).toFixed(2).replace('.',',') : null,
+    decaf: document.getElementById('nb-decaf').checked,
+    btype: document.getElementById('nb-btype').value,
+    notes: document.getElementById('nb-notes').value.trim(),
+    savedAt: new Date().toISOString(),
+    isManual: true
+  };
+  const records = loadRecords();
+  records.push(rec);
+  saveRecords(records);
+  toast(`${name} saved ✓`);
+  showScreen('map');
 }
 
 window.addEventListener('load', () => {
