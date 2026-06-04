@@ -320,13 +320,13 @@
       <button onclick="document.getElementById('biz-overlay').classList.add('hidden')"
         style="background:none;border:none;font-size:20px;color:var(--text-light);cursor:pointer;line-height:1">✕</button>
     </div>
-    <div class="biz-list" id="biz-list"></div>
-    <div style="padding:0 12px 16px">
+    <div style="padding:0 12px 10px">
       <button onclick="openAddBusiness()"
         style="width:100%;padding:13px;background:var(--cream);border:1.5px dashed var(--brown-light);border-radius:var(--radius-sm);color:var(--brown-mid);font-size:14px;font-weight:500;cursor:pointer;font-family:inherit">
         + Add business not in OSM
       </button>
     </div>
+    <div class="biz-list" id="biz-list"></div>
   </div>
 </div>
 
@@ -858,7 +858,7 @@ async function fetchNearbyStreets() {
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=50&viewbox=${userLng-0.005},${userLat+0.005},${userLng+0.005},${userLat-0.005}&bounded=1&q=street`;
     // Use Overpass to get actual road names near the user
-    const query = `[out:json][timeout:10];way["highway"]["name"](around:300,${userLat},${userLng});out tags;`;
+    const query = `[out:json][timeout:10];way["highway"]["name"](around:50,${userLat},${userLng});out tags;`;
     const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: query });
     const data = await res.json();
     const names = [...new Set(
